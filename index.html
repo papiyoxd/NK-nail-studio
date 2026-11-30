@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#24151f">
+  <meta name="description" content="Reserva tu cita en NK Nail Studio.">
+  <title>NK Nail Studio — Reservas</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="#"><span class="brand-mark">NK</span><span><b>NK NAIL STUDIO</b><small>BEAUTY · DETAIL · CARE</small></span></a>
+  <nav><a href="#servicios">Servicios</a><a href="#reservar">Reservar</a><button class="nav-admin" id="openAdmin">Panel privado</button></nav>
+</header>
+
+<main>
+  <section class="hero">
+    <div class="hero-copy">
+      <p class="eyebrow">SANTA CRUZ · BEAUTY STUDIO</p>
+      <h1>El detalle que<br><em>hace la diferencia.</em></h1>
+      <p class="hero-lead">Un espacio para consentirte, cuidar tus manos y expresar tu estilo. Elige tu servicio y solicita tu cita.</p>
+      <a class="button button-light" href="#reservar">Reservar una cita <span>↗</span></a>
+      <div class="hero-note"><span class="tiny-star">✳</span> Atención personalizada · Por cita</div>
+    </div>
+    <div class="hero-art" aria-label="Imagen decorativa de uñas">
+      <div class="art-orbit"></div><div class="art-card"><div class="art-number">01 / NK</div><div class="art-nail nail-one"></div><div class="art-nail nail-two"></div><div class="art-nail nail-three"></div><div class="art-caption">Beauty is<br>in the details.</div></div>
+      <div class="art-stamp">NK<br><small>NAIL STUDIO</small></div>
+    </div>
+  </section>
+
+  <section class="intro section-wrap" id="servicios">
+    <div><p class="eyebrow">NUESTRO MENÚ</p><h2>Servicios pensados<br>para ti.</h2></div>
+    <p class="intro-text">Explora nuestros servicios de prueba. Selecciona los que deseas y solicita el horario que mejor te convenga.</p>
+  </section>
+  <section class="service-grid section-wrap" id="serviceGrid"><div class="loading">Cargando servicios…</div></section>
+
+  <section class="booking-section" id="reservar">
+    <div class="booking-head"><p class="eyebrow">AGENDA TU MOMENTO</p><h2>Tu próxima cita<br><em>empieza aquí.</em></h2><p>Completa tus datos. La solicitud llegará al estudio para revisión y confirmación.</p></div>
+    <form id="bookingForm" class="booking-form">
+      <div class="form-block">
+        <div class="form-title"><span>01</span><h3>Elige tu servicio</h3></div>
+        <div id="serviceChoices" class="choice-grid"><p class="muted">Cargando…</p></div>
+      </div>
+      <div class="form-block">
+        <div class="form-title"><span>02</span><h3>Fecha y horario</h3></div>
+        <div class="field-row">
+          <label>Fecha de preferencia<input id="bookingDate" type="date" required></label>
+          <label>Horario preferido<select id="bookingTime" required><option value="">Selecciona una hora</option></select></label>
+        </div>
+        <div id="scheduleMessage" class="schedule-message">Los horarios señalados como ocupados son citas de demostración.</div>
+        <div id="timeLegend" class="time-legend"></div>
+      </div>
+      <div class="form-block">
+        <div class="form-title"><span>03</span><h3>Tus datos</h3></div>
+        <div class="field-row">
+          <label>Nombre completo<input id="customerName" type="text" placeholder="Tu nombre" maxlength="100" required></label>
+          <label>WhatsApp<input id="customerPhone" type="tel" placeholder="Ej. 70000000" maxlength="30" required></label>
+        </div>
+        <label>Nota adicional <span class="optional">(opcional)</span><textarea id="customerNote" rows="3" maxlength="500" placeholder="Cuéntanos si tienes alguna preferencia…"></textarea></label>
+      </div>
+      <div class="booking-summary"><div><small>ESTIMADO DE SERVICIOS</small><strong id="totalPrice">Bs 0</strong></div><button class="button button-dark" type="submit" id="submitBooking">Enviar solicitud <span>↗</span></button></div>
+      <p class="fine-print">Tu cita no queda confirmada hasta que el estudio se comunique contigo por WhatsApp.</p>
+      <div id="bookingFeedback" role="status" class="feedback"></div>
+    </form>
+  </section>
+</main>
+
+<footer><div class="brand"><span class="brand-mark">NK</span><span><b>NK NAIL STUDIO</b><small>BEAUTY · DETAIL · CARE</small></span></div><p>Uñas que enamoran ♡</p><small>© 2026 NK Nail Studio · Sitio de demostración</small></footer>
+
+<div class="modal-backdrop" id="adminModal" hidden>
+  <section class="admin-modal" role="dialog" aria-modal="true" aria-labelledby="adminTitle">
+    <button class="modal-close" id="closeAdmin" aria-label="Cerrar">×</button>
+    <div id="adminLogin">
+      <p class="eyebrow">ACCESO RESTRINGIDO</p><h2 id="adminTitle">Panel de administración</h2><p class="muted">Ingresa con el correo autorizado del estudio.</p>
+      <form id="loginForm"><label>Correo electrónico<input id="adminEmail" type="email" required autocomplete="username"></label><label>Contraseña<input id="adminPassword" type="password" required autocomplete="current-password"></label><button class="button button-dark full" type="submit">Ingresar al panel</button><div id="loginFeedback" class="feedback"></div></form>
+    </div>
+    <div id="adminDashboard" hidden>
+      <div class="admin-top"><div><p class="eyebrow">GESTIÓN DEL ESTUDIO</p><h2>Reservas</h2></div><button id="logoutButton" class="text-button">Cerrar sesión</button></div>
+      <div class="admin-stats"><div><small>PENDIENTES</small><b id="pendingCount">0</b></div><div><small>CONFIRMADAS</small><b id="confirmedCount">0</b></div><div><small>TOTAL</small><b id="allCount">0</b></div></div>
+      <div class="admin-filter"><label>Fecha<input id="adminDate" type="date"></label><button id="refreshAdmin" class="button button-outline">Actualizar</button></div>
+      <div id="adminBookings" class="admin-bookings"><p class="muted">Cargando reservas…</p></div>
+    </div>
+  </section>
+</div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
