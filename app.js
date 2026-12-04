@@ -1,103 +1,57 @@
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.0";
-import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, STUDIO_WHATSAPP } from "./config.js";
+(()=>{const $=id=>document.getElementById(id),fmt=n=>new Intl.NumberFormat('es-BO',{style:'currency',currency:'BOB'}).format(Number(n)||0),today=()=>new Date().toISOString().slice(0,10);let db,user,data={entries:[],payments:[],trips:[],settings:{installments:55,monthly:3000,paidCount:24}},started=null,timer=null;
+const cfg=window.PIYO_CONFIG||{};if(cfg.SUPABASE_URL&&cfg.SUPABASE_ANON_KEY&&!cfg.SUPABASE_ANON_KEY.includes('PEGA_AQUI'))db=window.supabase.createClient(cfg.SUPABASE_URL,cfg.SUPABASE_ANON_KEY);
+const msg=(id,s)=>$(id).textContent=s||'',esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function save(){const {error}=await db.from('piyosrl_data').upsert({user_id:user.id,payload:data,updated_at:new Date().toISOString()},{onConflict:'user_id'});if(error)throw error}
+async function load(){const {data:r,error}=await db.from('piyosrl_data').select('payload').eq('user_id',user.id).maybeSingle();if(error)throw error;if(r?.payload)data={...data,...r.payload,settings:{...data.settings,...r.payload.settings}};render()}
+async function enter(){ $('login').classList.add('hidden');$('app').classList.remove('hidden');$('date').textContent=new Date().toLocaleDateString('es-BO');try{await load()}catch(e){alert(e.message)}}
 
-const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
-const $ = (id) => document.getElementById(id);
-let services = [];
-let busyTimes = [];
-
-const money = (n) => `Bs ${Number(n).toFixed(0)}`;
-const dateLocal = (d) => {
-  const y=d.getFullYear(), m=String(d.getMonth()+1).padStart(2,"0"), day=String(d.getDate()).padStart(2,"0");
-  return `${y}-${m}-${day}`;
+// Recuperación de contraseña: Supabase envía un enlace al correo registrado.
+$('forgotPassword').onclick=async()=>{
+ if(!db){msg('loginMsg','Configura primero Supabase en config.js.');return}
+ msg('loginMsg','Enviando enlace de recuperación...');
+ const redirectTo=window.location.origin+window.location.pathname+'?reset=1';
+ const {error}=await db.auth.resetPasswordForEmail($('email').value.trim(),{redirectTo});
+ msg('loginMsg',error?'No se pudo enviar: '+error.message:'Te enviamos un correo para autorizar el cambio de contraseña. Revisa también Spam.');
 };
-const setFeedback = (el, message, type="") => { el.textContent=message; el.className=`feedback ${type}`; };
-
-async function loadServices(){
-  const {data,error}=await supabase.from("services").select("*").eq("active",true).order("sort_order");
-  if(error){$("serviceGrid").innerHTML='<p class="admin-error">No se pudieron cargar los servicios. Revisa la configuración de Supabase.</p>';return;}
-  services=data||[];
-  $("serviceGrid").innerHTML=services.map((s,i)=>`<article class="service-card"><span class="service-index">0${i+1} / NK</span><h3>${escapeHtml(s.name)}</h3><p>${escapeHtml(s.description||"Servicio personalizado en NK Nail Studio.")}</p><div class="service-bottom"><span class="service-price">${money(s.price)}</span><span class="service-duration">${s.duration_minutes} min aprox.</span></div></article>`).join("");
-  $("serviceChoices").innerHTML=services.map(s=>`<label class="choice"><input type="checkbox" name="service" value="${s.id}"><span><b>${escapeHtml(s.name)}</b><small>${money(s.price)} · ${s.duration_minutes} min</small></span></label>`).join("");
-  document.querySelectorAll('input[name="service"]').forEach(x=>x.addEventListener("change",updateTotal));
+if(new URLSearchParams(window.location.search).get('reset')==='1'){
+ $('loginForm').classList.add('hidden');
+ $('forgotPassword').classList.add('hidden');
+ $('resetForm').classList.remove('hidden');
+ msg('loginMsg','Abre el enlace que recibiste por correo y crea tu nueva contraseña aquí.');
 }
-function escapeHtml(value=""){return String(value).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
-function selectedServices(){const ids=[...document.querySelectorAll('input[name="service"]:checked')].map(x=>x.value);return services.filter(s=>ids.includes(s.id));}
-function updateTotal(){$("totalPrice").textContent=money(selectedServices().reduce((a,s)=>a+Number(s.price),0));}
+$('resetForm').onsubmit=async e=>{
+ e.preventDefault();
+ const a=$('newPassword').value,b=$('confirmPassword').value;
+ if(a.length<8){msg('loginMsg','Usa al menos 8 caracteres.');return}
+ if(a!==b){msg('loginMsg','Las contraseñas no coinciden.');return}
+ const {error}=await db.auth.updateUser({password:a});
+ if(error){msg('loginMsg','No se pudo cambiar la contraseña: '+error.message);return}
+ msg('loginMsg','Contraseña actualizada. Ya puedes ingresar.');
+ $('resetForm').classList.add('hidden');$('loginForm').classList.remove('hidden');$('forgotPassword').classList.remove('hidden');
+ history.replaceState({},document.title,window.location.pathname);
+};
 
-async function loadSchedule(){
-  const date=$("bookingDate").value;
-  if(!date)return;
-  const {data,error}=await supabase.from("schedule_blocks").select("block_time,label").eq("block_date",date);
-  if(error){$("scheduleMessage").textContent="No se pudo consultar la agenda.";return;}
-  busyTimes=(data||[]).map(x=>x.block_time.slice(0,5));
-  const times=["09:00","10:00","11:00","12:00","14:00","15:00","16:00","17:00"];
-  $("bookingTime").innerHTML='<option value="">Selecciona una hora</option>'+times.map(t=>`<option value="${t}">${t}${busyTimes.includes(t)?" · OCUPADO":""}</option>`).join("");
-  $("timeLegend").innerHTML=times.map(t=>`<span class="time-pill ${busyTimes.includes(t)?"busy":""}">${t} ${busyTimes.includes(t)?"· Ocupado":"· Disponible"}</span>`).join("");
-  $("scheduleMessage").textContent=busyTimes.length?`${busyTimes.length} horario(s) marcado(s) como ocupado(s) para esta fecha. Para esta demostración no se bloquea automáticamente la solicitud; el estudio coordina la confirmación.`:"No hay bloqueos de demostración para esta fecha.";
-}
-$("bookingDate").min=dateLocal(new Date());
-$("bookingDate").value="2026-12-02";
-$("bookingDate").addEventListener("change",loadSchedule);
-
-$("bookingForm").addEventListener("submit",async(e)=>{
-  e.preventDefault();
-  const chosen=selectedServices(), date=$("bookingDate").value, time=$("bookingTime").value;
-  if(!chosen.length){setFeedback($("bookingFeedback"),"Selecciona al menos un servicio.","error");return;}
-  if(!date||!time){setFeedback($("bookingFeedback"),"Selecciona fecha y horario.","error");return;}
-  const btn=$("submitBooking");btn.disabled=true;btn.textContent="Enviando…";
-  const payload={customer_name:$("customerName").value.trim(),customer_phone:$("customerPhone").value.trim(),service_ids:chosen.map(s=>s.id),requested_date:date,requested_time:time,note:$("customerNote").value.trim(),status:"pending"};
-  const {error}=await supabase.from("bookings").insert(payload);
-  btn.disabled=false;btn.innerHTML='Enviar solicitud <span>↗</span>';
-  if(error){setFeedback($("bookingFeedback"),"No se pudo enviar la solicitud. Comprueba la conexión e inténtalo de nuevo.","error");return;}
-  setFeedback($("bookingFeedback"),"¡Solicitud recibida! NK Nail Studio revisará tu pedido y se comunicará contigo para confirmar la cita.","success");
-  $("bookingForm").reset();$("bookingDate").value=dateLocal(new Date());await loadSchedule();updateTotal();
-});
-
-$("openAdmin").addEventListener("click",()=>{$("adminModal").hidden=false;});
-$("closeAdmin").addEventListener("click",()=>{$("adminModal").hidden=true;});
-$("adminModal").addEventListener("click",e=>{if(e.target===$("adminModal"))$("adminModal").hidden=true;});
-$("loginForm").addEventListener("submit",async e=>{
-  e.preventDefault();setFeedback($("loginFeedback"),"Verificando acceso…");
-  const {error}=await supabase.auth.signInWithPassword({email:$("adminEmail").value.trim(),password:$("adminPassword").value});
-  if(error){setFeedback($("loginFeedback"),"No se pudo iniciar sesión. Verifica tus datos y que tu correo esté autorizado en la base de datos.","error");return;}
-  await showDashboard();
-});
-$("logoutButton").addEventListener("click",async()=>{await supabase.auth.signOut();$("adminDashboard").hidden=true;$("adminLogin").hidden=false;});
-$("refreshAdmin").addEventListener("click",loadAdminBookings);
-$("adminDate").addEventListener("change",loadAdminBookings);
-
-async function showDashboard(){
-  const {data:{user}}=await supabase.auth.getUser();
-  const {data:admin}=await supabase.from("admin_users").select("user_id").eq("user_id",user.id).maybeSingle();
-  if(!admin){await supabase.auth.signOut();setFeedback($("loginFeedback"),"Tu usuario todavía no está autorizado. El administrador debe agregarte a la tabla admin_users.","error");return;}
-  $("adminLogin").hidden=true;$("adminDashboard").hidden=false;
-  $("adminDate").value="";await loadAdminBookings();
-}
-async function loadAdminBookings(){
-  const {data,error}=await supabase.from("bookings").select("*").order("requested_date",{ascending:true}).order("requested_time",{ascending:true});
-  if(error){$("adminBookings").innerHTML='<p class="admin-error">No fue posible consultar las reservas.</p>';return;}
-  const rows=data||[];
-  $("pendingCount").textContent=rows.filter(x=>x.status==="pending").length;
-  $("confirmedCount").textContent=rows.filter(x=>x.status==="confirmed").length;
-  $("allCount").textContent=rows.length;
-  const filter=$("adminDate").value;
-  const filtered=filter?rows.filter(x=>x.requested_date===filter):rows;
-  if(!filtered.length){$("adminBookings").innerHTML='<p class="muted">No hay reservas para mostrar.</p>';return;}
-  $("adminBookings").innerHTML=filtered.map(b=>{
-    const names=(b.service_ids||[]).map(id=>services.find(s=>s.id===id)?.name||"Servicio").join(", ");
-    const date=new Date(`${b.requested_date}T12:00:00`).toLocaleDateString("es-BO",{day:"2-digit",month:"long",year:"numeric"});
-    const phone=b.customer_phone.replace(/\D/g,"");
-    const msg=encodeURIComponent(`Hola ${b.customer_name}, te contactamos de NK Nail Studio por tu solicitud para el ${date} a las ${b.requested_time.slice(0,5)}. Queremos coordinar tu cita.`);
-    const wa=phone?`https://wa.me/${phone}?text=${msg}`:"#";
-    return `<article class="booking-row"><div class="booking-row-head"><div><h4>${escapeHtml(b.customer_name)} · ${date} · ${b.requested_time.slice(0,5)}</h4><p>${escapeHtml(names)}<br>WhatsApp: ${escapeHtml(b.customer_phone)}${b.note?`<br>Nota: ${escapeHtml(b.note)}`:""}</p></div><span class="service-index">NK / CITA</span></div><div class="booking-actions"><a class="whatsapp-link" href="${wa}" target="_blank" rel="noopener">Contactar por WhatsApp ↗</a><select class="status-select" data-id="${b.id}"><option value="pending" ${b.status==="pending"?"selected":""}>Pendiente</option><option value="confirmed" ${b.status==="confirmed"?"selected":""}>Confirmada</option><option value="cancelled" ${b.status==="cancelled"?"selected":""}>Cancelada</option><option value="completed" ${b.status==="completed"?"selected":""}>Completada</option></select></div></article>`;
-  }).join("");
-  document.querySelectorAll(".status-select").forEach(sel=>sel.addEventListener("change",async()=>{
-    const {error}=await supabase.from("bookings").update({status:sel.value}).eq("id",sel.dataset.id);
-    if(error)alert("No se pudo actualizar el estado.");else await loadAdminBookings();
-  }));
-}
-supabase.auth.onAuthStateChange(async(event,session)=>{if(event==="SIGNED_IN"&&session){/* login form invokes dashboard */}});
-await loadServices();
-await loadSchedule();
-updateTotal();
+$('loginForm').onsubmit=async e=>{e.preventDefault();if(!db){msg('loginMsg','Configura config.js con la clave pública de Supabase.');return}msg('loginMsg','Conectando...');const {data:r,error}=await db.auth.signInWithPassword({email:$('email').value,password:$('password').value});if(error){msg('loginMsg',error.message);return}user=r.user;enter()};
+db?.auth.getSession().then(({data:r})=>{if(r.session){user=r.session.user;enter()}});
+$('logout').onclick=async()=>{await db.auth.signOut();location.reload()};$('menu').onclick=()=>$('side').classList.toggle('open');
+function go(p){document.querySelectorAll('.page').forEach(x=>x.classList.add('hidden'));$(p).classList.remove('hidden');$('heading').textContent=({home:'Resumen',daily:'Control diario',car:'Pagar auto',meter:'Taxímetro',history:'Historial'})[p];$('side').classList.remove('open');render()}
+document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>go(b.dataset.page));document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go));
+$('entryDate').value=$('payDate').value=today();$('month').value=today().slice(0,7);
+$('entryForm').onsubmit=async e=>{e.preventDefault();data.entries.unshift({date:$('entryDate').value,type:$('type').value,title:$('title').value,amount:+$('amount').value,note:$('note').value});try{await save();e.target.reset();$('entryDate').value=today();msg('entryMsg','Movimiento guardado.');render()}catch(x){msg('entryMsg',x.message)}};
+function stats(){let s=data.settings,total=s.installments*s.monthly,recorded=data.payments.reduce((a,p)=>a+p.amount,0),paid=Math.min(total,s.paidCount*s.monthly+recorded),balance=Math.max(0,total-paid);return{total,paid,balance,left:Math.ceil(balance/s.monthly),pct:total?Math.min(100,paid/total*100):0}}
+$('paymentForm').onsubmit=async e=>{e.preventDefault();data.payments.unshift({date:$('payDate').value,amount:+$('payAmount').value,note:$('payNote').value});try{await save();msg('payMsg','Pago guardado.');$('payNote').value='';render()}catch(x){msg('payMsg',x.message)}};
+$('editContract').onclick=()=>{$('installments').value=data.settings.installments;$('monthly').value=data.settings.monthly;$('paidCount').value=data.settings.paidCount;$('settings').showModal()};
+$('closeSettings').onclick=()=>$('settings').close();$('settingsForm').onsubmit=async e=>{e.preventDefault();data.settings={installments:+$('installments').value,monthly:+$('monthly').value,paidCount:+$('paidCount').value};try{await save();$('settings').close();render()}catch(x){alert(x.message)}};
+function updateMeter(){if(!started)return;let ms=Date.now()-started,s=Math.floor(ms/1000),h=Math.floor(s/3600),m=Math.floor(s%3600/60),sec=s%60;$('elapsed').textContent=[h,m,sec].map(n=>String(n).padStart(2,'0')).join(':');$('fare').textContent=fmt(ms/3600000*(+$('rate').value||60))}
+$('start').onclick=()=>{started=Date.now();$('meterStatus').textContent='SERVICIO EN CURSO';$('start').disabled=true;$('finish').disabled=false;$('rate').disabled=$('passenger').disabled=true;updateMeter();timer=setInterval(updateMeter,500)};
+$('finish').onclick=async()=>{clearInterval(timer);let end=Date.now(),amount=(end-started)/3600000*(+$('rate').value||60);data.trips.unshift({passenger:$('passenger').value||'Sin nombre',rate:+$('rate').value||60,start:new Date(started).toISOString(),seconds:Math.round((end-started)/1000),amount});started=null;$('start').disabled=false;$('finish').disabled=true;$('rate').disabled=$('passenger').disabled=false;$('meterStatus').textContent='SERVICIO FINALIZADO';try{await save();msg('meterMsg','Servicio guardado: '+fmt(amount));render()}catch(x){msg('meterMsg',x.message)}};
+$('export').onclick=()=>{let rows=[['Fecha','Tipo','Concepto','Monto','Nota'],...data.entries.map(x=>[x.date,x.type,x.title,x.amount,x.note])],csv=rows.map(r=>r.map(v=>'"'+String(v??'').replaceAll('"','""')+'"').join(';')).join('\\n'),a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\\ufeff'+csv],{type:'text/csv'}));a.download='piyoSRL.csv';a.click()};
+function table(items,heads){if(!items.length)return'<p>No hay registros.</p>';return'<table><thead><tr>'+heads.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+items.join('')+'</tbody></table>'}
+function render(){if(!user)return;let month=$('month').value||today().slice(0,7),es=data.entries.filter(x=>x.date.startsWith(month)),sum=t=>es.filter(x=>x.type===t).reduce((a,x)=>a+x.amount,0),i=sum('income'),ex=sum('expense'),r=sum('reserve');$('income').textContent=fmt(i);$('expense').textContent=fmt(ex);$('reserve').textContent=fmt(r);$('net').textContent=fmt(i-ex-r);$('monthTotals').textContent=`Ingresos ${fmt(i)} · Gastos ${fmt(ex)} · Reservas ${fmt(r)}`;
+let c=stats();$('carTotal').textContent=fmt(c.total);$('carPaid').textContent=fmt(c.paid);$('carBalance').textContent=$('homeBalance').textContent=fmt(c.balance);$('carLeft').textContent=c.left;$('homeCarText').textContent=`${Math.floor(c.paid/data.settings.monthly)} de ${data.settings.installments} cuotas equivalentes pagadas`;
+$('recent').innerHTML=table(data.entries.slice(0,5).map(x=>`<tr><td>${x.date}</td><td>${esc(x.title)}</td><td>${fmt(x.amount)}</td></tr>`),['Fecha','Concepto','Monto']);
+$('payments').innerHTML=table(data.payments.map(x=>`<tr><td>${x.date}</td><td>${fmt(x.amount)}</td><td>${esc(x.note)}</td></tr>`),['Fecha','Pago','Nota']);
+$('entries').innerHTML=table(data.entries.map(x=>`<tr><td>${x.date}</td><td>${esc(x.type)}</td><td>${esc(x.title)}</td><td>${fmt(x.amount)}</td><td>${esc(x.note)}</td></tr>`),['Fecha','Tipo','Concepto','Monto','Nota']);
+$('trips').innerHTML=table(data.trips.map(x=>`<tr><td>${new Date(x.start).toLocaleString('es-BO')}</td><td>${esc(x.passenger)}</td><td>${(x.seconds/3600).toFixed(2)} h</td><td>${fmt(x.amount)}</td></tr>`),['Inicio','Pasajero','Tiempo','Cobro'])}
+$('month').onchange=render;
+})();
